@@ -255,7 +255,8 @@ export async function POST(req: NextRequest) {
     // ── Zod validation ──
     const parsed = createPostSchema.safeParse(body);
     if (!parsed.success) {
-      const firstError = parsed.error.errors[0]?.message || "Invalid input.";
+      // Zod v4: `.errors` was removed, use `.issues`
+      const firstError = parsed.error.issues[0]?.message || "Invalid input.";
       return NextResponse.json({ error: firstError }, { status: 400 });
     }
 
@@ -287,7 +288,12 @@ export async function POST(req: NextRequest) {
     const rawTags: string[] = trimmedContent.match(/#[\w\d_]+/g) || [];
     const tags = Array.from(new Set(rawTags.map((t) => t.toLowerCase())));
 
-    const validCategory = POST_CATEGORIES.includes(category as any) ? category : "Other";
+    // Typed as PostCategory so Mongoose accepts it (plain string was rejected)
+    const validCategory: PostCategory = POST_CATEGORIES.includes(
+      category as PostCategory
+    )
+      ? (category as PostCategory)
+      : "Other";
 
     const newPost = await Post.create({
       authorId: userId,
@@ -306,8 +312,8 @@ export async function POST(req: NextRequest) {
       isDeleted: false,
     });
 
-    // Invalidate feed cache
-    revalidateTag("feed");
+    // Invalidate feed cache (Next.js 16: second argument is required)
+    revalidateTag("feed", "max");
 
     const displayAuthor = Boolean(isAnonymous)
       ? {

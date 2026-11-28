@@ -143,8 +143,8 @@ export async function PUT(
 
     await post.save();
 
-    // Invalidate feed cache
-    revalidateTag("feed");
+    // Invalidate feed cache (Next.js 16: second argument is required)
+    revalidateTag("feed", "max");
 
     return NextResponse.json({
       message: "Post updated successfully",
@@ -191,8 +191,8 @@ export async function DELETE(
     post.isDeleted = true;
     await post.save();
 
-    // Invalidate feed cache
-    revalidateTag("feed");
+    // Invalidate feed cache (Next.js 16: second argument is required)
+    revalidateTag("feed", "max");
 
     return NextResponse.json({ message: "Post deleted successfully" });
   } catch (err: any) {

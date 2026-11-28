@@ -110,7 +110,8 @@ export async function POST(req: NextRequest) {
     // ── Zod validation ──
     const parsed = createCommentSchema.safeParse(rawBody);
     if (!parsed.success) {
-      const firstError = parsed.error.errors[0]?.message || "Invalid input.";
+      // Zod v4: `.errors` was removed, use `.issues`
+      const firstError = parsed.error.issues[0]?.message || "Invalid input.";
       return NextResponse.json({ error: firstError }, { status: 400 });
     }
 
