@@ -26,7 +26,9 @@ export function FeedView() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
-  const [page, setPage] = useState(1);
+
+  // Cursor-based pagination state
+  const [nextCursor, setNextCursor] = useState<{ cursor: string; cursorId: string } | null>(null);
 
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [sort, setSort] = useState<"latest" | "trending">("latest");
@@ -62,10 +64,10 @@ export function FeedView() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Fetch posts
+  // Fetch posts (cursor-based)
   const fetchPosts = useCallback(
-    async (pageNum = 1, append = false) => {
-      if (pageNum === 1) setLoading(true);
+    async (cursorData?: { cursor: string; cursorId: string } | null, append = false) => {
+      if (!append) setLoading(true);
       else setLoadingMore(true);
 
       try {
@@ -77,8 +79,13 @@ export function FeedView() {
         if (debouncedQuery.trim()) {
           params.set("q", debouncedQuery.trim());
         }
-        params.set("page", String(pageNum));
         params.set("limit", "10");
+
+        // Use cursor if appending and we have one
+        if (append && cursorData) {
+          params.set("cursor", cursorData.cursor);
+          params.set("cursorId", cursorData.cursorId);
+        }
 
         const res = await fetch(`/api/posts?${params.toString()}`);
         if (res.ok) {
@@ -89,7 +96,7 @@ export function FeedView() {
             setPosts(data.posts || []);
           }
           setHasMore(Boolean(data.hasMore));
-          setPage(pageNum);
+          setNextCursor(data.nextCursor || null);
         }
       } catch (err) {
         console.error(err);
@@ -102,7 +109,7 @@ export function FeedView() {
   );
 
   useEffect(() => {
-    fetchPosts(1, false);
+    fetchPosts(null, false);
   }, [fetchPosts]);
 
   const handlePostCreated = (newPost: PostItem) => {
@@ -136,7 +143,7 @@ export function FeedView() {
           Superior Student Forum
         </h1>
         <p className="mt-2 text-xs sm:text-sm text-purple-100 max-w-xl leading-relaxed">
-          The single one-window space to raise campus problems, ask hostel & exam questions,
+          The single one-window space to raise campus problems, ask hostel &amp; exam questions,
           discuss transport or fees, and connect with peers across all departments.
         </p>
       </div>
@@ -268,7 +275,7 @@ export function FeedView() {
         {hasMore && !loading && (
           <div className="pt-4 text-center">
             <button
-              onClick={() => fetchPosts(page + 1, true)}
+              onClick={() => fetchPosts(nextCursor, true)}
               disabled={loadingMore}
               className="inline-flex items-center gap-2 rounded-full border border-[#6C1C74]/20 bg-white px-6 py-2.5 text-xs font-semibold text-[#6C1C74] shadow-xs hover:bg-[#6C1C74]/5 disabled:opacity-50"
             >

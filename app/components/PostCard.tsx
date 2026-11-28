@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useUser, SignInButton } from "@clerk/nextjs";
@@ -95,6 +95,35 @@ export function PostCard({
   const [content, setContent] = useState(post.content);
   const [category, setCategory] = useState(post.category);
 
+  // ── Fix like/save glitch: sync state when props change (e.g. feed re-renders) ──
+  // We track if this is the first render to avoid overwriting optimistic updates
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    if (!isMountedRef.current) {
+      isMountedRef.current = true;
+      return;
+    }
+    setIsLiked(post.isLiked || false);
+    setLikesCount(post.likesCount || 0);
+  }, [post._id, post.isLiked, post.likesCount]);
+
+  useEffect(() => {
+    if (!isMountedRef.current) return;
+    setIsSaved(post.isSaved || false);
+  }, [post._id, post.isSaved]);
+
+  useEffect(() => {
+    if (!isMountedRef.current) return;
+    setIsPinned(post.isPinned || false);
+    setIsProfilePinned(post.isProfilePinned || false);
+  }, [post._id, post.isPinned, post.isProfilePinned]);
+
+  useEffect(() => {
+    if (!isMountedRef.current) return;
+    setContent(post.content);
+    setCategory(post.category);
+  }, [post._id, post.content, post.category]);
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -115,24 +144,26 @@ export function PostCard({
   const authorUsername = author.username || "student";
   const authorAvatar = author.avatar || "";
 
-  // Optimistic like
+  // Optimistic like — uses captured prev values to avoid stale closure on rollback
   const handleLike = async () => {
     if (!isSignedIn) return;
-    const nextLiked = !isLiked;
-    const nextCount = nextLiked ? likesCount + 1 : Math.max(0, likesCount - 1);
+    const prevLiked = isLiked;
+    const prevCount = likesCount;
+    const nextLiked = !prevLiked;
+    const nextCount = nextLiked ? prevCount + 1 : Math.max(0, prevCount - 1);
     setIsLiked(nextLiked);
     setLikesCount(nextCount);
 
     try {
       const res = await fetch(`/api/posts/${post._id}/like`, { method: "POST" });
       if (!res.ok) {
-        // Rollback
-        setIsLiked(!nextLiked);
-        setLikesCount(likesCount);
+        // Rollback to captured prev values — no stale closure risk
+        setIsLiked(prevLiked);
+        setLikesCount(prevCount);
       }
     } catch {
-      setIsLiked(!nextLiked);
-      setLikesCount(likesCount);
+      setIsLiked(prevLiked);
+      setLikesCount(prevCount);
     }
   };
 

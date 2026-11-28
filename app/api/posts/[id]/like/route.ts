@@ -3,6 +3,7 @@ import { connectDB } from "../../../../lib/db";
 import { requireUser } from "../../../../lib/auth";
 import Post from "../../../../models/Post";
 import Notification from "../../../../models/Notification";
+import { checkRateLimit } from "../../../../lib/rate-limit";
 
 export async function POST(
   req: NextRequest,
@@ -12,6 +13,17 @@ export async function POST(
     const { userId, user } = await requireUser(true);
     await connectDB();
     const { id } = await params;
+
+    // ── Rate limit: 100 likes per hour ──
+    const rl = await checkRateLimit(userId, "like-post", 100, 3600);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          error: `You're liking too fast! Limit is 100 likes per hour. Try again in ${rl.retryAfterSeconds} seconds.`,
+        },
+        { status: 429 }
+      );
+    }
 
     const post = await Post.findOne({ _id: id, isDeleted: false });
     if (!post) {

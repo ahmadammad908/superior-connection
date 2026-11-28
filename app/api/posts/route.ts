@@ -4,7 +4,33 @@ import { getCurrentUser, requireUser } from "../../lib/auth";
 import Post from "../../models/Post";
 import User from "../../models/User";
 import { POST_CATEGORIES, PostCategory } from "../../lib/constants";
+import { revalidateTag } from "next/cache";
+import { checkRateLimit } from "../../lib/rate-limit";
+import { createPostSchema } from "../../lib/validators";
 
+/* ────────────────────────────────────────────────
+   FEED PROJECTION – only the fields the feed needs
+   (avoids pulling the entire likes[] array per post)
+   ──────────────────────────────────────────────── */
+const FEED_PROJECTION = {
+  authorId: 1,
+  author: 1,
+  content: 1,
+  images: 1,
+  video: 1,
+  category: 1,
+  tags: 1,
+  isAnonymous: 1,
+  isPinned: 1,
+  isProfilePinned: 1,
+  isAnnouncement: 1,
+  likes: 1, // needed for isLiked check
+  likesCount: 1,
+  commentsCount: 1,
+  isDeleted: 1,
+  createdAt: 1,
+  updatedAt: 1,
+};
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,9 +41,16 @@ export async function GET(req: NextRequest) {
     const sort = searchParams.get("sort") || "latest";
     const q = searchParams.get("q")?.trim();
     const username = searchParams.get("username")?.trim();
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+
+    // ── Cursor-based pagination ──
+    const cursor = searchParams.get("cursor"); // ISO date string of last post's createdAt
+    const cursorId = searchParams.get("cursorId"); // _id of last post (tiebreaker)
     const limit = Math.min(30, Math.max(1, parseInt(searchParams.get("limit") || "10", 10)));
-    const skip = (page - 1) * limit;
+
+    // Legacy offset support (profile pages etc. that still send ?page=)
+    const page = parseInt(searchParams.get("page") || "0", 10);
+    const useLegacyPagination = page >= 1 && !cursor;
+    const skip = useLegacyPagination ? (page - 1) * limit : 0;
 
     const authData = await getCurrentUser(false);
     const currentUserId = authData?.userId || null;
@@ -52,8 +85,6 @@ export async function GET(req: NextRequest) {
     }
 
     // Build sort
-    // For profile feeds, user's profile-pinned posts appear first
-    // For global feed, only admin-pinned posts appear first
     const sortOptions: any = {};
     if (username) {
       sortOptions.isProfilePinned = -1;
@@ -70,17 +101,44 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // ── Cursor condition (only for "latest" sort, non-profile feeds) ──
+    if (cursor && !username && sort === "latest") {
+      const cursorDate = new Date(cursor);
+      if (!isNaN(cursorDate.getTime())) {
+        // Posts older than the cursor, OR same createdAt but smaller _id
+        filter.$and = [
+          ...(filter.$and || []),
+          {
+            $or: [
+              { createdAt: { $lt: cursorDate } },
+              ...(cursorId
+                ? [{ createdAt: cursorDate, _id: { $lt: cursorId } }]
+                : []),
+            ],
+          },
+        ];
+      }
+    }
+
     const fetchLimit = limit + 1;
-    const postsPromise = Post.find(filter)
+
+    let query = Post.find(filter)
+      .select(FEED_PROJECTION)
       .sort(sortOptions)
-      .skip(skip)
       .limit(fetchLimit)
       .populate("author", "name username avatar department semester role")
       .lean();
 
+    if (useLegacyPagination) {
+      query = query.skip(skip);
+    }
+
     const [rawPosts, totalCount] = await Promise.all([
-      postsPromise,
-      page === 1 ? Post.countDocuments(filter) : Promise.resolve(-1),
+      query,
+      // Only count on page 1 (or first cursor load) to save a DB call
+      (!cursor && (!useLegacyPagination || page === 1))
+        ? Post.countDocuments(filter)
+        : Promise.resolve(-1),
     ]);
 
     const hasMore = rawPosts.length > limit;
@@ -114,7 +172,6 @@ export async function GET(req: NextRequest) {
 
       if (post.isAnonymous) {
         if (isAdmin) {
-          // Admin can see real author
           realAuthor = {
             name: author.name || "Unknown",
             username: author.username || "unknown",
@@ -155,11 +212,18 @@ export async function GET(req: NextRequest) {
       };
     });
 
+    // Build next cursor from the last post
+    const lastPost = posts.length > 0 ? posts[posts.length - 1] : null;
+    const nextCursor = hasMore && lastPost
+      ? { cursor: (lastPost as any).createdAt, cursorId: (lastPost as any)._id.toString() }
+      : null;
+
     return NextResponse.json({
       posts: formattedPosts,
-      hasMore: skip + posts.length < total,
+      hasMore,
       total,
-      page,
+      page: useLegacyPagination ? page : undefined,
+      nextCursor,
     });
   } catch (err: any) {
     console.error("GET /api/posts error:", err);
@@ -175,18 +239,37 @@ export async function POST(req: NextRequest) {
     const { userId, user } = await requireUser(true);
     await connectDB();
 
-    const body = await req.json();
-    const {
-      content,
-      images = [],
-      video = "",
-      category = "Other",
-      isAnonymous = false,
-      isAnnouncement = false,
-      isPinned = false,
-    } = body;
+    // ── Rate limit: 5 posts per hour ──
+    const rl = await checkRateLimit(userId, "create-post", 5, 3600);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          error: `Slow down! You can create up to 5 posts per hour. Try again in ${rl.retryAfterSeconds} seconds.`,
+        },
+        { status: 429 }
+      );
+    }
 
-    const trimmedContent = (content || "").trim();
+    const body = await req.json();
+
+    // ── Zod validation ──
+    const parsed = createPostSchema.safeParse(body);
+    if (!parsed.success) {
+      const firstError = parsed.error.errors[0]?.message || "Invalid input.";
+      return NextResponse.json({ error: firstError }, { status: 400 });
+    }
+
+    const {
+      content: rawContent,
+      images,
+      video,
+      category,
+      isAnonymous,
+      isAnnouncement,
+      isPinned: wantsPinned,
+    } = parsed.data;
+
+    const trimmedContent = rawContent.trim();
     if (!trimmedContent && images.length === 0 && !video) {
       return NextResponse.json(
         { error: "Post must have text or media." },
@@ -194,32 +277,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (trimmedContent.length > 4000) {
-      return NextResponse.json(
-        { error: "Post content cannot exceed 4000 characters." },
-        { status: 400 }
-      );
-    }
-
-    if (images.length > 4) {
-      return NextResponse.json(
-        { error: "Maximum 4 images allowed per post." },
-        { status: 400 }
-      );
-    }
-
     const isAdmin =
       userId === process.env.ADMIN_CLERK_USER_ID || user.role === "admin";
 
-    // Only admin can post official announcements or pin directly
     const finalIsAnnouncement = isAdmin ? Boolean(isAnnouncement) : false;
-    const finalIsPinned = isAdmin ? Boolean(isPinned) : false;
+    const finalIsPinned = isAdmin ? Boolean(wantsPinned) : false;
 
-    // Extract hashtags like #hostel #fees
+    // Extract hashtags
     const rawTags: string[] = trimmedContent.match(/#[\w\d_]+/g) || [];
     const tags = Array.from(new Set(rawTags.map((t) => t.toLowerCase())));
 
-    const validCategory = POST_CATEGORIES.includes(category) ? category : "Other";
+    const validCategory = POST_CATEGORIES.includes(category as any) ? category : "Other";
 
     const newPost = await Post.create({
       authorId: userId,
@@ -237,6 +305,9 @@ export async function POST(req: NextRequest) {
       commentsCount: 0,
       isDeleted: false,
     });
+
+    // Invalidate feed cache
+    revalidateTag("feed");
 
     const displayAuthor = Boolean(isAnonymous)
       ? {

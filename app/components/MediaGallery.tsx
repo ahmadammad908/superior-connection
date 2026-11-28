@@ -2,10 +2,27 @@
 
 import { useState, useCallback, useRef } from "react";
 import { X, ChevronLeft, ChevronRight, Maximize2, Play } from "lucide-react";
+import Image from "next/image";
 
 interface MediaGalleryProps {
   images?: string[];
   video?: string;
+}
+
+/* ── Cloudinary URL helpers (client-side) ── */
+function addCloudinaryTransform(url: string, transforms: string): string {
+  if (!url) return url;
+  const uploadRegex = /(\/(?:image|video)\/upload\/)(v\d+\/)/;
+  if (uploadRegex.test(url)) {
+    return url.replace(uploadRegex, `$1${transforms}/$2`);
+  }
+  return url;
+}
+function feedThumbnail(url: string): string {
+  return addCloudinaryTransform(url, "w_400,c_limit,f_auto,q_auto");
+}
+function fullSizeUrl(url: string): string {
+  return addCloudinaryTransform(url, "f_auto,q_auto");
 }
 
 export function MediaGallery({ images = [], video }: MediaGalleryProps) {
@@ -111,8 +128,9 @@ export function MediaGallery({ images = [], video }: MediaGalleryProps) {
                 style={{ width: "100%" }}
                 onClick={() => openLightbox(idx)}
               >
+                {/* Feed: small thumbnail; Lightbox: full size */}
                 <img
-                  src={imgUrl}
+                  src={feedThumbnail(imgUrl)}
                   alt={`Image ${idx + 1}`}
                   className="h-full w-full object-contain bg-gray-950"
                   loading={idx === 0 ? "eager" : "lazy"}
@@ -177,10 +195,10 @@ export function MediaGallery({ images = [], video }: MediaGalleryProps) {
           onClick={() => openLightbox(0)}
         >
           <img
-            src={images[0]}
+            src={feedThumbnail(images[0])}
             alt="Post image"
             className="max-h-[500px] w-full object-cover transition duration-200 group-hover:scale-[1.02]"
-            loading="eager"
+            loading="lazy"
           />
           <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/10">
             <Maximize2 className="h-6 w-6 text-white drop-shadow" />
@@ -239,7 +257,7 @@ export function MediaGallery({ images = [], video }: MediaGalleryProps) {
         </div>
       )}
 
-      {/* ─── Lightbox Modal ─── */}
+      {/* ─── Lightbox Modal (full-size images) ─── */}
       {lightboxIndex !== null && (
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-black/95 p-4 backdrop-blur-md animate-in fade-in duration-150"
@@ -261,13 +279,13 @@ export function MediaGallery({ images = [], video }: MediaGalleryProps) {
             </div>
           )}
 
-          {/* Image */}
+          {/* Full-size image in lightbox */}
           <div
             className="relative max-h-[90vh] max-w-4xl w-full flex items-center justify-center"
             onClick={(e) => e.stopPropagation()}
           >
             <img
-              src={images[lightboxIndex]}
+              src={fullSizeUrl(images[lightboxIndex])}
               alt={`Image ${lightboxIndex + 1}`}
               className="max-h-[85vh] max-w-full object-contain rounded-xl"
             />

@@ -661,73 +661,87 @@ export function MessagesClient() {
                 filteredConversations.map((c) => {
                   const isSelected = activeConversation?._id === c._id;
                   return (
-                    <button
-                      key={c._id}
-                      type="button"
-                      onClick={() => handleSelectConversation(c)}
-                      className={`w-full flex items-center gap-3 p-3.5 text-left transition relative ${
-                        isSelected
-                          ? "bg-[#6C1C74]/10 border-l-4 border-l-[#6C1C74]"
-                          : "hover:bg-gray-50"
-                      }`}
-                    >
-                      {/* Avatar */}
-                      <div className="relative shrink-0">
-                        <div className="h-11 w-11 rounded-full overflow-hidden bg-[#6C1C74]/10 border border-[#6C1C74]/20 flex items-center justify-center text-sm font-bold text-[#6C1C74]">
-                          {c.otherUser.avatar ? (
-                            <img
-                              src={c.otherUser.avatar}
-                              alt={c.otherUser.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            c.otherUser.name.charAt(0).toUpperCase()
-                          )}
-                        </div>
-                        {c.isUnread && (
-                          <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#6C1C74] ring-2 ring-white" />
-                        )}
-                      </div>
-
-                      {/* Content */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span
-                            className={`text-sm truncate ${
-                              c.isUnread
-                                ? "font-bold text-gray-900"
-                                : "font-semibold text-gray-800"
-                            }`}
-                          >
-                            {c.otherUser.name}
-                          </span>
-                          <span className="text-[10px] text-gray-400 shrink-0">
-                            {formatConversationTime(c.lastMessageAt)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-1 mt-0.5">
-                          <p
-                            className={`text-xs truncate ${
-                              c.isUnread
-                                ? "font-semibold text-[#6C1C74]"
-                                : "text-gray-500"
-                            }`}
-                          >
-                            {c.lastMessageSenderId === user?.id && (
-                              <span className="text-gray-400">You: </span>
+                    <div key={c._id} className="relative group/conv">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectConversation(c)}
+                        className={`w-full flex items-center gap-3 p-3.5 text-left transition ${
+                          isSelected
+                            ? "bg-[#6C1C74]/10 border-l-4 border-l-[#6C1C74]"
+                            : "hover:bg-gray-50"
+                        }`}
+                      >
+                        {/* Avatar */}
+                        <div className="relative shrink-0">
+                          <div className="h-11 w-11 rounded-full overflow-hidden bg-[#6C1C74]/10 border border-[#6C1C74]/20 flex items-center justify-center text-sm font-bold text-[#6C1C74]">
+                            {c.otherUser.avatar ? (
+                              <img
+                                src={c.otherUser.avatar}
+                                alt={c.otherUser.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              c.otherUser.name.charAt(0).toUpperCase()
                             )}
-                            {c.lastMessage || "Started a conversation"}
-                          </p>
-
+                          </div>
                           {c.isUnread && (
-                            <span className="shrink-0 rounded-full bg-[#6C1C74] px-1.5 py-0.5 text-[9px] font-bold text-white">
-                              NEW
-                            </span>
+                            <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#6C1C74] ring-2 ring-white" />
                           )}
                         </div>
-                      </div>
-                    </button>
+
+                        {/* Content */}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span
+                              className={`text-sm truncate ${
+                                c.isUnread
+                                  ? "font-bold text-gray-900"
+                                  : "font-semibold text-gray-800"
+                              }`}
+                            >
+                              {c.otherUser.name}
+                            </span>
+                            <span className="text-[10px] text-gray-400 shrink-0">
+                              {formatConversationTime(c.lastMessageAt)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-1 mt-0.5">
+                            <p
+                              className={`text-xs truncate ${
+                                c.isUnread
+                                  ? "font-semibold text-[#6C1C74]"
+                                  : "text-gray-500"
+                              }`}
+                            >
+                              {c.lastMessageSenderId === user?.id && (
+                                <span className="text-gray-400">You: </span>
+                              )}
+                              {c.lastMessage || "Started a conversation"}
+                            </p>
+
+                            {c.isUnread && (
+                              <span className="shrink-0 rounded-full bg-[#6C1C74] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                NEW
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+
+                      {/* Delete conversation button — appears on hover */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteConversation(c._id);
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover/conv:opacity-100 p-1.5 rounded-full text-red-400 hover:text-red-600 hover:bg-red-50 transition"
+                        title="Delete conversation"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   );
                 })
               )}
@@ -806,6 +820,17 @@ export function MessagesClient() {
                       <span className="hidden sm:inline">Profile</span>
                       <ExternalLink className="h-3 w-3 sm:hidden" />
                     </Link>
+
+                    {/* Delete Conversation Button */}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteConversation()}
+                      className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition active:scale-95"
+                      title="Delete conversation permanently"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Delete Chat</span>
+                    </button>
                   </div>
                 </div>
 
@@ -867,6 +892,18 @@ export function MessagesClient() {
                                 )}
                               </div>
                             </Link>
+                          )}
+
+                          {/* Delete button for own messages (shown on hover, left of bubble) */}
+                          {isMe && !m._id.startsWith("temp-") && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMessage(m._id)}
+                              className="opacity-0 group-hover:opacity-100 shrink-0 mb-1 self-center p-1 rounded-full text-red-400 hover:text-red-600 hover:bg-red-50 transition"
+                              title="Delete message"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                           )}
 
                           <div

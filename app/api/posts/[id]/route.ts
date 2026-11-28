@@ -3,6 +3,7 @@ import { connectDB } from "../../../lib/db";
 import { getCurrentUser, requireUser } from "../../../lib/auth";
 import Post from "../../../models/Post";
 import { POST_CATEGORIES } from "../../../lib/constants";
+import { revalidateTag } from "next/cache";
 
 
 export async function GET(
@@ -132,7 +133,6 @@ export async function PUT(
         );
       }
       post.content = trimmed;
-      // Re-extract tags
       const rawTags: string[] = trimmed.match(/#[\w\d_]+/g) || [];
       post.tags = Array.from(new Set(rawTags.map((t) => t.toLowerCase())));
     }
@@ -142,6 +142,9 @@ export async function PUT(
     }
 
     await post.save();
+
+    // Invalidate feed cache
+    revalidateTag("feed");
 
     return NextResponse.json({
       message: "Post updated successfully",
@@ -187,6 +190,9 @@ export async function DELETE(
 
     post.isDeleted = true;
     await post.save();
+
+    // Invalidate feed cache
+    revalidateTag("feed");
 
     return NextResponse.json({ message: "Post deleted successfully" });
   } catch (err: any) {

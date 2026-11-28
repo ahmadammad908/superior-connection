@@ -4,6 +4,8 @@ import { getCurrentUser, requireUser } from "../../lib/auth";
 import Comment from "../../models/Comment";
 import Post from "../../models/Post";
 import Notification from "../../models/Notification";
+import { checkRateLimit } from "../../lib/rate-limit";
+import { createCommentSchema } from "../../lib/validators";
 
 
 export async function GET(req: NextRequest) {
@@ -92,23 +94,28 @@ export async function POST(req: NextRequest) {
     const { userId, user } = await requireUser(true);
     await connectDB();
 
-    const body = await req.json();
-    const { postId, body: commentText, parentId, replyToName } = body;
-
-    const trimmed = (commentText || "").trim();
-    if (!trimmed) {
+    // ── Rate limit: 30 comments per hour ──
+    const rl = await checkRateLimit(userId, "create-comment", 30, 3600);
+    if (!rl.allowed) {
       return NextResponse.json(
-        { error: "Comment cannot be empty." },
-        { status: 400 }
+        {
+          error: `You're commenting too fast! Limit is 30 comments per hour. Try again in ${rl.retryAfterSeconds} seconds.`,
+        },
+        { status: 429 }
       );
     }
 
-    if (trimmed.length > 1000) {
-      return NextResponse.json(
-        { error: "Comment cannot exceed 1000 characters." },
-        { status: 400 }
-      );
+    const rawBody = await req.json();
+
+    // ── Zod validation ──
+    const parsed = createCommentSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const firstError = parsed.error.errors[0]?.message || "Invalid input.";
+      return NextResponse.json({ error: firstError }, { status: 400 });
     }
+
+    const { postId, body: commentText, parentId, replyToName } = parsed.data;
+    const trimmed = commentText.trim();
 
     const post = await Post.findOne({ _id: postId, isDeleted: false });
     if (!post) {
@@ -148,7 +155,6 @@ export async function POST(req: NextRequest) {
 
     // Notifications
     if (parentId && parentComment && parentComment.authorId !== userId) {
-      // Reply notification to parent comment author
       await Notification.create({
         recipientId: parentComment.authorId,
         actorId: userId,
@@ -161,7 +167,6 @@ export async function POST(req: NextRequest) {
         read: false,
       });
     } else if (post.authorId !== userId) {
-      // Top level comment notification to post author
       await Notification.create({
         recipientId: post.authorId,
         actorId: userId,

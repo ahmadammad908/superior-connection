@@ -2,6 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "../../lib/auth";
 import { uploadToCloudinary } from "../../lib/cloudinary";
 
+// ── Size limits ──
+const IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+const VIDEO_MAX_BYTES = 15 * 1024 * 1024; // 15 MB (keep low for free tier)
+const VIDEO_MAX_DURATION_SEC = 30;
+
+// ── Video feature flag ──
+const VIDEO_ENABLED = process.env.NEXT_PUBLIC_ENABLE_VIDEO !== "false";
+
 export async function POST(req: NextRequest) {
   try {
     await requireUser(true);
@@ -25,17 +33,45 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Size limits: Images <= 10MB, Videos <= 60MB
-    const maxSizeBytes = isVideo ? 60 * 1024 * 1024 : 10 * 1024 * 1024;
-    if (file.size > maxSizeBytes) {
+    // ── Video feature gate ──
+    if (isVideo && !VIDEO_ENABLED) {
+      return NextResponse.json(
+        { error: "Video uploads are currently disabled by the administrator." },
+        { status: 400 }
+      );
+    }
+
+    // ── Size validation ──
+    if (isImage && file.size > IMAGE_MAX_BYTES) {
+      return NextResponse.json(
+        { error: "Image must be under 5 MB." },
+        { status: 400 }
+      );
+    }
+    if (isVideo && file.size > VIDEO_MAX_BYTES) {
       return NextResponse.json(
         {
-          error: `File size exceeds the limit (${
-            isVideo ? "60MB for videos" : "10MB for images"
-          }).`,
+          error: `Video must be under ${VIDEO_MAX_BYTES / (1024 * 1024)} MB and no longer than ${VIDEO_MAX_DURATION_SEC} seconds.`,
         },
         { status: 400 }
       );
+    }
+
+    // ── Image-only MIME validation ──
+    if (isImage) {
+      const allowedImageTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/avif",
+      ];
+      if (!allowedImageTypes.includes(mime)) {
+        return NextResponse.json(
+          { error: "Only JPEG, PNG, GIF, WebP and AVIF images are allowed." },
+          { status: 400 }
+        );
+      }
     }
 
     const bytes = await file.arrayBuffer();
