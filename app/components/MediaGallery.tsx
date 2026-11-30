@@ -19,7 +19,7 @@ function addCloudinaryTransform(url: string, transforms: string): string {
   return url;
 }
 function feedThumbnail(url: string): string {
-  return addCloudinaryTransform(url, "w_400,c_limit,f_auto,q_auto");
+  return addCloudinaryTransform(url, "w_1080,c_limit,f_auto,q_auto");
 }
 function fullSizeUrl(url: string): string {
   return addCloudinaryTransform(url, "f_auto,q_auto");
@@ -188,19 +188,27 @@ export function MediaGallery({ images = [], video }: MediaGalleryProps) {
         </div>
       )}
 
-      {/* ─── Single Image ─── */}
+      {/* ─── Single Image (Centered with ambient backdrop, full aspect ratio, no cropping) ─── */}
       {hasImages && images.length === 1 && (
         <div
-          className="relative overflow-hidden rounded-2xl border border-gray-100 bg-gray-50 cursor-pointer group"
+          className="relative flex w-full items-center justify-center overflow-hidden rounded-2xl border border-gray-200/80 bg-gray-100 cursor-pointer group"
           onClick={() => openLightbox(0)}
         >
+          {/* Ambient blurred backdrop so tall/portrait images don't leave empty side space */}
+          <img
+            src={feedThumbnail(images[0])}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-35 saturate-150"
+            loading="lazy"
+          />
           <img
             src={feedThumbnail(images[0])}
             alt="Post image"
-            className="max-h-[500px] w-full object-cover transition duration-200 group-hover:scale-[1.02]"
+            className="relative z-10 block h-auto w-auto max-w-full max-h-[min(440px,64dvh)] sm:max-h-[460px] object-contain transition duration-200 group-hover:scale-[1.01]"
             loading="lazy"
           />
-          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/10">
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/10">
             <Maximize2 className="h-6 w-6 text-white drop-shadow" />
           </div>
         </div>

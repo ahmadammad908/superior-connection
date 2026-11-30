@@ -266,22 +266,24 @@ export function CreatePostCard({ onPostCreated, isAdmin = false }: CreatePostCar
         {images.length > 0 && (
           <div className="px-4 pb-3 sm:px-5">
             <div
-              className={`grid gap-2 overflow-hidden rounded-2xl ${
+              className={
                 images.length === 1
-                  ? "grid-cols-1"
-                  : images.length === 2
-                  ? "grid-cols-2"
-                  : images.length === 3
-                  ? "grid-cols-3"
-                  : "grid-cols-2"
-              }`}
+                  ? "flex"
+                  : `grid gap-2 overflow-hidden rounded-2xl ${
+                      images.length === 2
+                        ? "grid-cols-2"
+                        : images.length === 3
+                        ? "grid-cols-3"
+                        : "grid-cols-2"
+                    }`
+              }
             >
               {images.map((url, i) => (
                 <div
                   key={i}
                   className={`group relative overflow-hidden rounded-xl bg-gray-100 ${
                     images.length === 1
-                      ? "aspect-video"
+                      ? "inline-block w-fit max-w-full border border-gray-200/80"
                       : images.length === 4 && i === 3
                       ? "col-span-1 aspect-square"
                       : "aspect-square"
@@ -290,7 +292,11 @@ export function CreatePostCard({ onPostCreated, isAdmin = false }: CreatePostCar
                   <img
                     src={url}
                     alt={`Image ${i + 1}`}
-                    className="h-full w-full object-cover"
+                    className={
+                      images.length === 1
+                        ? "block h-auto w-auto max-w-full max-h-[min(360px,50dvh)] object-contain"
+                        : "block h-full w-full object-cover"
+                    }
                   />
                   {/* Image number badge */}
                   <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">

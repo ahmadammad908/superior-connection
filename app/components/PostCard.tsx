@@ -94,6 +94,7 @@ export function PostCard({
   const [isProfilePinned, setIsProfilePinned] = useState(post.isProfilePinned || false);
   const [content, setContent] = useState(post.content);
   const [category, setCategory] = useState(post.category);
+  const [isTextExpanded, setIsTextExpanded] = useState(false);
 
   // ── Fix like/save glitch: sync state when props change (e.g. feed re-renders) ──
   // We track if this is the first render to avoid overwriting optimistic updates
@@ -505,9 +506,56 @@ export function PostCard({
       </div>
 
       {/* Post Text */}
-      <div className="mt-3 text-sm text-gray-800 leading-relaxed whitespace-pre-line">
-        {renderFormattedContent(content)}
-      </div>
+      {(() => {
+        const MAX_CHARS = 240;
+        const MAX_LINES = 4;
+        const lines = content.split("\n");
+        const exceedsLines = lines.length > MAX_LINES;
+        const exceedsChars = content.length > MAX_CHARS;
+        const isLongText = exceedsLines || exceedsChars;
+
+        let displayContent = content;
+        if (isLongText && !isTextExpanded) {
+          let clipped = exceedsLines
+            ? lines.slice(0, MAX_LINES).join("\n")
+            : content;
+          if (clipped.length > MAX_CHARS) {
+            clipped = clipped.slice(0, MAX_CHARS);
+            const lastSpace = clipped.lastIndexOf(" ");
+            if (lastSpace > MAX_CHARS * 0.6) {
+              clipped = clipped.slice(0, lastSpace);
+            }
+          }
+          displayContent = clipped.trimEnd();
+        }
+
+        return (
+          <div className="mt-3 text-sm text-gray-800 leading-relaxed whitespace-pre-line">
+            {renderFormattedContent(displayContent)}
+            {isLongText && !isTextExpanded && (
+              <>
+                {"... "}
+                <button
+                  type="button"
+                  onClick={() => setIsTextExpanded(true)}
+                  className="font-semibold text-[#6C1C74] hover:underline cursor-pointer"
+                >
+                  Read more
+                </button>
+              </>
+            )}
+            {isLongText && isTextExpanded && (
+              <button
+                type="button"
+                onClick={() => setIsTextExpanded(false)}
+                className="ml-1.5 text-xs font-semibold text-gray-400 hover:text-[#6C1C74] hover:underline cursor-pointer"
+              >
+                Show less
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Media Gallery */}
       <MediaGallery images={post.images} video={post.video} />
