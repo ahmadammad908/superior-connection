@@ -38,7 +38,7 @@ const CommentSchema = new Schema<IComment>(
     },
     replyToName: { type: String, default: "" },
     likes: { type: [String], default: [] },
-    likesCount: { type: Number, default: 0 },
+    likesCount: { type: Number, default: 0, min: 0 },
     isDeleted: { type: Boolean, default: false },
   },
   { timestamps: true }

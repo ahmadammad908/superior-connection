@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
         body: c.body,
         parentId: c.parentId ? c.parentId.toString() : null,
         replyToName: c.replyToName || "",
-        likesCount: c.likesCount || 0,
+        likesCount: Math.max(0, c.likesCount || 0),
         isLiked,
         isAuthor,
         canDelete: isAuthor || isAdmin,

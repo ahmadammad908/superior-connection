@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { ShieldAlert } from "lucide-react";
 
 export function BanNoticeBanner() {
+  
   const [banInfo, setBanInfo] = useState<{
     isBanned: boolean;
     banReason?: string;
     bannedUntil?: string | null;
+    
   } | null>(null);
 
   useEffect(() => {

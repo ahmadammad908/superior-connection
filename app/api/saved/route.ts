@@ -59,7 +59,7 @@ export async function GET() {
         isAnonymous: post.isAnonymous,
         isPinned: post.isPinned,
         isAnnouncement: post.isAnnouncement,
-        likesCount: post.likesCount || 0,
+        likesCount: Math.max(0, post.likesCount || 0),
         commentsCount: post.commentsCount || 0,
         isLiked,
         isSaved: true,

@@ -52,7 +52,7 @@ const PostSchema = new Schema<IPost>(
     isProfilePinned: { type: Boolean, default: false, index: true },
     isAnnouncement: { type: Boolean, default: false, index: true },
     likes: { type: [String], default: [] },
-    likesCount: { type: Number, default: 0, index: true },
+    likesCount: { type: Number, default: 0, min: 0, index: true },
     commentsCount: { type: Number, default: 0 },
     isDeleted: { type: Boolean, default: false, index: true },
   },

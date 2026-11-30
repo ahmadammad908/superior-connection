@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useUser, SignInButton } from "@clerk/nextjs";
 import {
   Send,
@@ -142,9 +142,34 @@ export function CommentSection({ postId }: CommentSectionProps) {
     }
   };
 
+  const likingIdsRef = useRef<Set<string>>(new Set());
+
   // Like comment
   const handleLikeComment = async (commentId: string, parentId?: string | null) => {
-    if (!isSignedIn) return;
+    if (!isSignedIn || likingIdsRef.current.has(commentId)) return;
+    likingIdsRef.current.add(commentId);
+
+    const updateCommentState = (liked: boolean, count: number) => {
+      const safeCount = Math.max(0, count);
+      setComments((prev) =>
+        prev.map((root) => {
+          if (!parentId && root._id === commentId) {
+            return { ...root, isLiked: liked, likesCount: safeCount };
+          }
+          if (parentId && root._id === parentId) {
+            return {
+              ...root,
+              replies: (root.replies || []).map((reply) =>
+                reply._id === commentId
+                  ? { ...reply, isLiked: liked, likesCount: safeCount }
+                  : reply
+              ),
+            };
+          }
+          return root;
+        })
+      );
+    };
 
     // Optimistic toggle
     setComments((prev) =>
@@ -154,7 +179,7 @@ export function CommentSection({ postId }: CommentSectionProps) {
           return {
             ...root,
             isLiked: nextLiked,
-            likesCount: nextLiked ? root.likesCount + 1 : Math.max(0, root.likesCount - 1),
+            likesCount: nextLiked ? Math.max(0, root.likesCount) + 1 : Math.max(0, root.likesCount - 1),
           };
         }
         if (parentId && root._id === parentId) {
@@ -166,7 +191,7 @@ export function CommentSection({ postId }: CommentSectionProps) {
                 return {
                   ...reply,
                   isLiked: nextLiked,
-                  likesCount: nextLiked ? reply.likesCount + 1 : Math.max(0, reply.likesCount - 1),
+                  likesCount: nextLiked ? Math.max(0, reply.likesCount) + 1 : Math.max(0, reply.likesCount - 1),
                 };
               }
               return reply;
@@ -178,9 +203,15 @@ export function CommentSection({ postId }: CommentSectionProps) {
     );
 
     try {
-      await fetch(`/api/comments/${commentId}/like`, { method: "POST" });
+      const res = await fetch(`/api/comments/${commentId}/like`, { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        updateCommentState(Boolean(data.liked), Math.max(0, data.likesCount ?? 0));
+      }
     } catch (e) {
       console.error(e);
+    } finally {
+      likingIdsRef.current.delete(commentId);
     }
   };
 

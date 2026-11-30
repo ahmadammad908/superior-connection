@@ -87,7 +87,7 @@ export function PostCard({
   const router = useRouter();
   const { isSignedIn } = useUser();
 
-  const [likesCount, setLikesCount] = useState(post.likesCount || 0);
+  const [likesCount, setLikesCount] = useState(Math.max(0, post.likesCount || 0));
   const [isLiked, setIsLiked] = useState(post.isLiked || false);
   const [isSaved, setIsSaved] = useState(post.isSaved || false);
   const [isPinned, setIsPinned] = useState(post.isPinned || false);
@@ -98,13 +98,14 @@ export function PostCard({
   // ── Fix like/save glitch: sync state when props change (e.g. feed re-renders) ──
   // We track if this is the first render to avoid overwriting optimistic updates
   const isMountedRef = useRef(false);
+  const isLikingRef = useRef(false);
   useEffect(() => {
     if (!isMountedRef.current) {
       isMountedRef.current = true;
       return;
     }
     setIsLiked(post.isLiked || false);
-    setLikesCount(post.likesCount || 0);
+    setLikesCount(Math.max(0, post.likesCount || 0));
   }, [post._id, post.isLiked, post.likesCount]);
 
   useEffect(() => {
@@ -146,9 +147,10 @@ export function PostCard({
 
   // Optimistic like — uses captured prev values to avoid stale closure on rollback
   const handleLike = async () => {
-    if (!isSignedIn) return;
+    if (!isSignedIn || isLikingRef.current) return;
+    isLikingRef.current = true;
     const prevLiked = isLiked;
-    const prevCount = likesCount;
+    const prevCount = Math.max(0, likesCount);
     const nextLiked = !prevLiked;
     const nextCount = nextLiked ? prevCount + 1 : Math.max(0, prevCount - 1);
     setIsLiked(nextLiked);
@@ -160,10 +162,16 @@ export function PostCard({
         // Rollback to captured prev values — no stale closure risk
         setIsLiked(prevLiked);
         setLikesCount(prevCount);
+      } else {
+        const data = await res.json();
+        setIsLiked(Boolean(data.liked));
+        setLikesCount(Math.max(0, data.likesCount ?? nextCount));
       }
     } catch {
       setIsLiked(prevLiked);
       setLikesCount(prevCount);
+    } finally {
+      isLikingRef.current = false;
     }
   };
 

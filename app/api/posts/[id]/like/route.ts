@@ -25,55 +25,69 @@ export async function POST(
       );
     }
 
-    const post = await Post.findOne({ _id: id, isDeleted: false });
+    const post = await Post.findOne({ _id: id, isDeleted: false }).select("likes authorId");
     if (!post) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
     const alreadyLiked = post.likes.includes(userId);
     let liked = false;
+    let updatedPost = null;
 
     if (alreadyLiked) {
-      // Unlike
-      await Post.updateOne(
-        { _id: id },
-        {
-          $pull: { likes: userId },
-          $inc: { likesCount: -1 },
-        }
+      // Atomic unlike: only pull if userId is still present in likes
+      updatedPost = await Post.findOneAndUpdate(
+        { _id: id, isDeleted: false, likes: userId },
+        { $pull: { likes: userId } },
+        { new: true, select: "likes" }
       );
       liked = false;
     } else {
-      // Like
-      await Post.updateOne(
-        { _id: id },
-        {
-          $addToSet: { likes: userId },
-          $inc: { likesCount: 1 },
-        }
+      // Atomic like: only addToSet if userId is not already in likes
+      updatedPost = await Post.findOneAndUpdate(
+        { _id: id, isDeleted: false, likes: { $ne: userId } },
+        { $addToSet: { likes: userId } },
+        { new: true, select: "likes" }
       );
       liked = true;
-
-      // Create notification if liking someone else's post
-      if (post.authorId !== userId) {
-        await Notification.create({
-          recipientId: post.authorId,
-          actorId: userId,
-          actorName: user.name,
-          actorImage: user.avatar,
-          type: "like_post",
-          postId: post._id,
-          message: `${user.name} liked your post.`,
-          read: false,
-        });
-      }
     }
 
-    const updatedPost = await Post.findById(id).select("likesCount");
+    // If a concurrent request beat us to the toggle, return the current state
+    if (!updatedPost) {
+      const latest = await Post.findOne({ _id: id, isDeleted: false }).select("likes likesCount");
+      if (!latest) {
+        return NextResponse.json({ error: "Post not found" }, { status: 404 });
+      }
+      const exactCount = Math.max(0, latest.likes.length);
+      if (latest.likesCount !== exactCount) {
+        await Post.updateOne({ _id: id }, { $set: { likesCount: exactCount } });
+      }
+      return NextResponse.json({
+        liked: latest.likes.includes(userId),
+        likesCount: exactCount,
+      });
+    }
+
+    const exactCount = Math.max(0, updatedPost.likes.length);
+    await Post.updateOne({ _id: id }, { $set: { likesCount: exactCount } });
+
+    // Create notification only when this request actually added the like
+    if (liked && post.authorId !== userId) {
+      await Notification.create({
+        recipientId: post.authorId,
+        actorId: userId,
+        actorName: user.name,
+        actorImage: user.avatar,
+        type: "like_post",
+        postId: post._id,
+        message: `${user.name} liked your post.`,
+        read: false,
+      });
+    }
 
     return NextResponse.json({
       liked,
-      likesCount: Math.max(0, updatedPost?.likesCount || 0),
+      likesCount: exactCount,
     });
   } catch (err: any) {
     if (err instanceof Response) return err;
